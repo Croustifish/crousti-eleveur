@@ -287,8 +287,19 @@ export default function BreedWithCroustiClean() {
       for (const row of historyRows) {
         const city = row.location || row.city
         const itemId = row.item_id
-        const count = Number(row.item_count || row.volume || 0)
-        if (itemId && city) volumeByKey.set(`${itemId}:${city}`, (volumeByKey.get(`${itemId}:${city}`) || 0) + count)
+        let count = 0
+
+        if (Array.isArray(row.data)) {
+          count = row.data.reduce((sum, entry) => {
+            return sum + Number(entry.item_count || entry.volume || entry.count || 0)
+          }, 0)
+        }
+
+        if (!count) count = Number(row.item_count || row.volume || row.count || 0)
+
+        if (itemId && city) {
+          volumeByKey.set(`${itemId}:${city}`, (volumeByKey.get(`${itemId}:${city}`) || 0) + count)
+        }
       }
 
       const missingRows = []
@@ -412,10 +423,30 @@ function selfSustainBreakEven({ numberOfMounts, babyPrice, craftTotal, foodTotal
   const firstCycleProfit = numberOfMounts * (finalSell - babyPrice - foodTotal - craftTotal)
   const laterCycleProfit = numberOfMounts * (finalSell - foodTotal - craftTotal)
   const days = effectiveGrowHours > 0 ? effectiveGrowHours / 24 : 1
-  if (firstCycleProfit >= 0) return { generation: 1, profitAfterBreakEvenPerDay: laterCycleProfit / days }
-  if (laterCycleProfit <= 0) return { generation: null, profitAfterBreakEvenPerDay: 0 }
+  const silverPerDayAfterBreakEven = laterCycleProfit / days
+
+  if (firstCycleProfit >= 0) {
+    return {
+      generation: 1,
+      profitAfterBreakEvenPerCycle: laterCycleProfit,
+      silverPerDayAfterBreakEven,
+    }
+  }
+
+  if (laterCycleProfit <= 0) {
+    return {
+      generation: null,
+      profitAfterBreakEvenPerCycle: laterCycleProfit,
+      silverPerDayAfterBreakEven: 0,
+    }
+  }
+
   const needed = Math.ceil(Math.abs(firstCycleProfit) / laterCycleProfit) + 1
-  return { generation: needed, profitAfterBreakEvenPerDay: laterCycleProfit / days }
+  return {
+    generation: needed,
+    profitAfterBreakEvenPerCycle: laterCycleProfit,
+    silverPerDayAfterBreakEven,
+  }
 }
 
 function Detail({ mount, read, write }) {
@@ -468,7 +499,8 @@ function Detail({ mount, read, write }) {
       {mount.isSelfSustain && mount.hasAllPrices && (
         <Box title="Self-sustain">
           <Line label="Break-even generation" value={mount.breakEven?.generation ? String(mount.breakEven.generation) : 'Not reached'} />
-          <Line label="Profit/day after break-even" value={fmt(mount.breakEven?.profitAfterBreakEvenPerDay || 0)} />
+          <Line label="Profit/cycle after break-even" value={fmt(mount.breakEven?.profitAfterBreakEvenPerCycle || 0)} />
+          <Line label="Silver/day after break-even" value={fmt(mount.breakEven?.silverPerDayAfterBreakEven || 0)} />
         </Box>
       )}
 
